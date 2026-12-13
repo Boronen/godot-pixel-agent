@@ -1,0 +1,22 @@
+config_version=5
+
+[application]
+
+config/name="Godot Pixel Agent Examples"
+run/main_scene="res://preview.tscn"
+config/features=PackedStringArray("4.3", "GL Compatibility")
+
+[display]
+
+window/size/viewport_width=256
+window/size/viewport_height=96
+window/size/window_width_override=1024
+window/size/window_height_override=384
+window/stretch/mode="viewport"
+window/stretch/scale_mode="integer"
+
+[rendering]
+
+environment/defaults/default_clear_color=Color(0.078, 0.071, 0.137, 1)
+renderer/rendering_method="gl_compatibility"
+textures/canvas_textures/default_texture_filter=0

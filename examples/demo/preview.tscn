@@ -1,0 +1,32 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://preview.gd" id="1_preview"]
+[ext_resource type="SpriteFrames" path="res://pixel/knight_walk.tres" id="2_walk"]
+[ext_resource type="SpriteFrames" path="res://pixel/explosion.tres" id="3_explosion"]
+[ext_resource type="SpriteFrames" path="res://pixel/slash.tres" id="4_slash"]
+
+[node name="Preview" type="Node2D"]
+script = ExtResource("1_preview")
+
+[node name="Walk" type="AnimatedSprite2D" parent="."]
+position = Vector2(48, 48)
+scale = Vector2(2, 2)
+sprite_frames = ExtResource("2_walk")
+animation = &"walk"
+autoplay = "walk"
+
+[node name="Explosion" type="AnimatedSprite2D" parent="."]
+position = Vector2(128, 48)
+sprite_frames = ExtResource("3_explosion")
+animation = &"explosion"
+
+[node name="Slash" type="AnimatedSprite2D" parent="."]
+position = Vector2(208, 48)
+sprite_frames = ExtResource("4_slash")
+animation = &"slash"
+
+[node name="Replay" type="Timer" parent="."]
+wait_time = 0.85
+autostart = true
+
+[connection signal="timeout" from="Replay" to="." method="replay"]

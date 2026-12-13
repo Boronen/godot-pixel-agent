@@ -1,0 +1,33 @@
+[build-system]
+requires = ["uv_build>=0.9,<0.12"]
+build-backend = "uv_build"
+
+[project]
+name = "godot-pixel-agent"
+version = "0.1.0"
+description = "Draw pixel sprites and effects and export Godot 4 SpriteFrames from Python or MCP."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["fastmcp>=3,<4", "pillow>=10.4"]
+
+[project.scripts]
+godot-pixel-agent = "godot_pixel_agent.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.11"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.uv.build-backend]
+source-include = [
+    "SKILL.md", "examples/*.py", "examples/demo/project.godot",
+    "examples/demo/*.tscn", "examples/demo/*.gd",
+    "examples/demo/pixel/*.png", "examples/demo/pixel/*.tres",
+    "tests/*.py", "tests/*.gd", "docs/*.png",
+]
