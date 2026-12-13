@@ -14,7 +14,7 @@ def main():
     )
     args = parser.parse_args()
     for effect in ("explosion", "slash"):
-        frames = generate_vfx(effect, size=48, frame_count=6)
+        frames = generate_vfx(effect, size=48, frame_count=6, seed=0)
         print(
             export_animation(
                 frames, args.project_root, f"pixel/{effect}", animation=effect, fps=20, loop=False

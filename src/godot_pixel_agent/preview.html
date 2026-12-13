@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>$filename · Pixel preview</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--ink:#f4f2ff;--muted:#b3b0c9;--border:#403c57;--panel:#242137;--accent:#b9abff}
+body{margin:0;background:#141322;color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{width:min(920px,94%);margin:clamp(16px,5vh,56px) auto}
+header,.toolbar,.controls,.group{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.toolbar{justify-content:space-between}
+header{margin-bottom:20px}
+h1{font-size:clamp(20px,4vw,27px);letter-spacing:-.03em;margin:0;overflow-wrap:anywhere}
+h1::before{content:"";display:inline-block;width:6px;height:6px;margin:0 24px 12px 0;background:#9c85fc;
+box-shadow:8px 0 #d9cfff,0 8px #7363e1, 10px 10px #62e4db}
+small,output{font:14px ui-monospace,Consolas,monospace;color:var(--muted)}
+section{border:1px solid var(--border);border-radius:14px;background:var(--panel);overflow:hidden}
+.toolbar,.controls{padding:14px 18px}
+.group{gap:6px}
+button,select{cursor:pointer;background:#312d46;color:inherit;font:inherit;border:1px solid #514c68;
+border-radius:7px;min-height:36px;padding:5px 11px}
+button:hover,select:hover{border-color:var(--accent)}
+button[aria-pressed=true],#play{background:var(--accent);border-color:var(--accent);color:#1d1535}
+:focus-visible{outline:3px solid #58e6dc;outline-offset:2px}
+label,.label{color:var(--muted);font-size:14px;margin-right:4px}
+#stage{height:clamp(265px,47vh,560px);overflow:auto;display:flex;align-items:safe center;justify-content:safe center;
+background:#11101c;border-block:1px solid var(--border)}
+#stage.light{background:#eeeef5}
+#stage.checker{background:repeating-conic-gradient(#28263a 0 25%,#201f30 0 50%) 0 0/24px 24px}
+#frame{position:relative;flex:none}
+canvas{display:block;image-rendering:pixelated}
+.grid::after{content:"";position:absolute;inset:0;pointer-events:none;
+background:linear-gradient(to right,#8886ad66 1px,transparent 1px),linear-gradient(to bottom,#8886ad66 1px,transparent 1px);
+background-size:var(--pixel) var(--pixel);outline:1px solid #8886ad66}
+.controls{gap:10px}
+#play{width:80px;font-weight:650}
+input{cursor:pointer;accent-color:var(--accent);min-height:32px;margin:0}
+#scrub{flex:1;min-width:76px}
+#fps{width:115px}
+#rate{min-width:6ch;text-align:right}
+#strip{display:flex;gap:8px;overflow-x:auto;padding:16px 18px;border-top:1px solid var(--border)}
+#strip button{display:grid;place-items:center;gap:4px;min-width:70px;padding:6px 6px 3px;background:#171625;
+color:var(--muted);font:12px ui-monospace,monospace}
+#strip button[aria-current=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:#fff;background:#393352}
+#strip canvas{width:52px;height:52px;object-fit:contain}
+footer{color:var(--muted);font-size:13px;margin-top:12px}
+@media(max-width:620px){.controls,.toolbar,#strip{padding:12px}.speed{width:100%}#fps{flex:1}footer{display:none}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>$filename</h1><small>$width × $height px &nbsp;·&nbsp; $count frames</small></header>
+<section aria-label="Animation preview">
+<div class="toolbar">
+  <div class="group" id="zoom" role="group" aria-label="Zoom">
+    <span class="label">Zoom</span>
+    <button value="1">1x</button><button value="2">2x</button>
+    <button value="4">4x</button><button value="8">8x</button>
+  </div>
+  <div class="group">
+    <button id="grid" aria-pressed="false">Pixel grid</button>
+    <select id="background" aria-label="Background">
+      <option value="checker">Checkerboard</option><option value="dark">Dark</option><option value="light">Light</option>
+    </select>
+  </div>
+</div>
+<div id="stage" class="checker"><div id="frame">
+  <canvas id="view" width="$width" height="$height" aria-label="Current frame"></canvas>
+</div></div>
+<div class="controls">
+  <button id="play">Play</button>
+  <input id="scrub" type="range" min="1" value="1" aria-label="Frame">
+  <output id="position" for="scrub"></output>
+  <div class="group speed">
+    <label for="fps">FPS</label><input id="fps" type="range" min="1" max="60" step="0.5" value="$fps">
+    <output id="rate" for="fps"></output>
+  </div>
+</div>
+<div id="strip" role="group" aria-label="Frames"></div>
+</section>
+<footer>Space to play or pause &nbsp; · &nbsp; ← and → to step through frames</footer>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const view = byId("view"), ctx = view.getContext("2d"), strip = byId("strip");
+const scrub = byId("scrub"), fps = byId("fps"), play = byId("play");
+const count = $count, w = $width, h = $height, sheet = new Image();
+let frame = 0, playing = false, start = 0, request;
+scrub.max = count;
+fps.min = Math.min(1, $fps);
+fps.max = Math.max(60, $fps);
+fps.step = "any";
+fps.value = $fps;
+function setSpeed(){
+  byId("rate").textContent = Number(Number(fps.value).toFixed(2));
+  start = performance.now();
+}
+fps.oninput = () => {
+  fps.value = Math.max(Number(fps.min), Math.round(fps.value * 2) / 2);
+  setSpeed();
+};
+setSpeed();
+function setZoom(factor){
+  view.style.width = w * factor + "px";
+  view.style.height = h * factor + "px";
+  byId("frame").style.setProperty("--pixel", factor + "px");
+  for (const button of document.querySelectorAll("#zoom button"))
+    button.setAttribute("aria-pressed", Number(button.value) === factor);
+}
+for (const button of document.querySelectorAll("#zoom button"))
+  button.onclick = () => setZoom(Number(button.value));
+setZoom(4);
+byId("grid").onclick = event => {
+  event.currentTarget.setAttribute("aria-pressed", byId("frame").classList.toggle("grid"));
+};
+byId("background").onchange = event => byId("stage").className = event.target.value;
+
+function show(i){
+  strip.children[frame].removeAttribute("aria-current");
+  frame = (i + count) % count;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(sheet, frame*w, 0, w, h, 0, 0, w, h);
+  scrub.value = frame + 1;
+  byId("position").textContent = (frame+1) + " / " + count;
+  const thumb = strip.children[frame];
+  thumb.setAttribute("aria-current", "true");
+  if (thumb.offsetLeft < strip.scrollLeft || thumb.offsetLeft+thumb.offsetWidth > strip.scrollLeft+strip.clientWidth)
+    strip.scrollLeft = thumb.offsetLeft - strip.clientWidth/2 + thumb.offsetWidth/2;
+}
+function tick(now){
+  const steps = Math.floor((now-start)*fps.value/1000);
+  if (steps > 0) {
+    show(frame+steps);
+    start += steps*1000/fps.value;
+  }
+  request = requestAnimationFrame(tick);
+}
+function run(enabled){
+  cancelAnimationFrame(request);
+  playing = enabled;
+  play.textContent = playing ? "Pause" : "Play";
+  start = performance.now();
+  if (playing) request = requestAnimationFrame(tick);
+}
+function seek(i){ run(false); show(i); }
+sheet.onload = () => {
+  strip.style.position = "relative";
+  for (let i=0; i<count; i++){
+    const button = document.createElement("button"), cell = document.createElement("canvas");
+    cell.width = w;
+    cell.height = h;
+    cell.getContext("2d").drawImage(sheet,i*w,0,w,h,0,0,w,h);
+    button.append(cell, String(i+1));
+    button.setAttribute("aria-label","Frame " + (i+1));
+    button.onclick = () => seek(i);
+    strip.append(button);
+  }
+  play.onclick = () => run(!playing);
+  scrub.oninput = () => seek(Number(scrub.value)-1);
+  document.addEventListener("keydown", event => {
+    if (event.target.matches("input,select,button") || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.code === "Space"){ event.preventDefault(); run(!playing); }
+    if (event.key === "ArrowRight") seek(frame+1);
+    if (event.key === "ArrowLeft") seek(frame-1);
+  });
+  show(0);
+  run(count > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches);
+};
+sheet.src = "data:image/png;base64,$png";
+</script>
+</body>
+</html>

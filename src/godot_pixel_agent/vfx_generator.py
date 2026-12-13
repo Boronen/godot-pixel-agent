@@ -2,6 +2,7 @@
 
 import math
 import random
+import secrets
 from typing import Literal
 
 from PIL import Image, ImageDraw
@@ -56,7 +57,7 @@ class _Canvas:
         )
 
 
-def _explosion(c: _Canvas, t: float, rng: random.Random):
+def _explosion(c: _Canvas, t: float, rng: random.Random, strength: float):
     # Wind-up, flash, then the center opens as the separate billows cool.
     if t < 0.15:
         for i in range(4):
@@ -66,11 +67,12 @@ def _explosion(c: _Canvas, t: float, rng: random.Random):
         return
     age = (t - 0.15) / 0.85
     spread = 1 - (1 - age) ** 2
-    for i in range(13):
-        angle = i * math.tau / 13 + rng.uniform(-0.15, 0.15)
+    rays = round(13 * strength)
+    for i in range(rays):
+        angle = i * math.tau / rays + rng.uniform(-0.15, 0.15)
         distance = (16 + 5.5 * spread) * rng.uniform(0.82, 1)
         if age < 0.36:
-            c.ray(angle, 4, distance + 2, 2.3 - age * 4, 5)
+            c.ray(angle, 4, distance + 2, (2.3 - age * 4) * strength, 5)
         x, y = _polar(angle, distance)
         if age < 0.85 or i % 3 == 0:
             c.blob(x, y + 2 * age**2, 1.4 - age, 5 if i % 2 else 4)
@@ -83,7 +85,7 @@ def _explosion(c: _Canvas, t: float, rng: random.Random):
         radius = (7 + 4 * math.sin(age * math.pi) - 6.4 * age) * rng.uniform(0.72, 1.13)
         if age > 0.7 and i % 3 == 1:
             continue
-        puffs.append((x, y - 3 * age, radius))
+        puffs.append((x, y - 3 * age, radius * math.sqrt(strength)))
     for x, y, r in puffs:
         c.blob(x, y, r, 2 if age < 0.42 else 0)
     for x, y, r in puffs:
@@ -96,11 +98,11 @@ def _explosion(c: _Canvas, t: float, rng: random.Random):
     c.blob(0, 0, 9 - 34 * age, 6)
 
 
-def _slash(c: _Canvas, t: float, rng: random.Random):
+def _slash(c: _Canvas, t: float, rng: random.Random, strength: float):
     # A tapered crescent built from concentric strips. The tail catches the tip.
     tip = -2.35 + 3.8 * (1 - (1 - t) ** 2)
     span = 0.48 + 2.75 * math.sin(math.pi * t)
-    width = 1.2 + 6.8 * math.sin(math.pi * t)
+    width = (1.2 + 6.8 * math.sin(math.pi * t)) * strength
     for radius, thickness, shade, offset in [
         (17, width * 0.55, 2, -0.36),
         (21, width, 2, 0),
@@ -115,16 +117,17 @@ def _slash(c: _Canvas, t: float, rng: random.Random):
             outer.append(_polar(angle, radius))
             inner.append(_polar(angle, radius - thickness * taper))
         c.polygon(outer + inner[::-1], shade)
-    for i in range(9):
+    for i in range(round(9 * strength)):
         angle = tip - rng.uniform(0.35, 1.25) * span
         if 0.1 < t < 0.9 or i % 4 == 0:
             c.blob(*_polar(angle, rng.choice([12, 23])), 0.65 * (1 - t), 4)
 
 
-def _hit_spark(c: _Canvas, t: float, rng: random.Random):
+def _hit_spark(c: _Canvas, t: float, rng: random.Random, strength: float):
     spread = math.sqrt(t)
-    for i in range(12):
-        angle = i * math.tau / 12 + rng.uniform(-0.14, 0.14)
+    rays = round(12 * strength)
+    for i in range(rays):
+        angle = i * math.tau / rays + rng.uniform(-0.14, 0.14)
         length = rng.uniform(18, 22) * (1 if i % 3 == 0 else 0.68)
         tip = length * (0.66 + 0.34 * spread)
         if t > 0.85 and i % 2:
@@ -136,22 +139,28 @@ def _hit_spark(c: _Canvas, t: float, rng: random.Random):
                 angle,
                 tip * t * 0.94,
                 tip * (depth + (1 - depth) * t),
-                (2.9 if i % 3 == 0 else 1.6) * (1 - t) * depth,
+                (2.9 if i % 3 == 0 else 1.6) * (1 - t) * depth * strength,
                 shade,
             )
     c.blob(0, 0, 6 - 15 * t, 6)
 
 
-def _projectile(c: _Canvas, phase: float, rng: random.Random):
+def _projectile(
+    c: _Canvas, phase: float, rng: random.Random, strength: float, *, classic: bool = False
+):
     # Keep the head centered while tongues of flame and motes travel left.
-    for i in range(7):
-        u = (phase + i / 7) % 1
+    motes = round(7 * strength)
+    for i in range(motes):
+        u = (phase + i / motes) % 1
         c.blob(-7 - 15 * u, rng.choice([-1, 1]) * (3 + 6 * u), 1.4 - u, 4)
+    # Offsets stay constant across frames and layers so each tongue moves as
+    # one unit and the periodic motion still closes seamlessly.
+    offsets = [0.0 if classic else rng.uniform(-math.pi, math.pi) for _ in range(3)]
     for layer in range(4):
-        r = 9 - 1.7 * layer
+        r = (9 - 1.7 * layer) * math.sqrt(strength)
         shade = 3 + layer
         for j in range(3):
-            wave = math.sin(math.tau * phase + j * 2.3)
+            wave = math.sin(math.tau * phase + j * 2.3 + offsets[j]) * strength
             y = (j - 1) * r * 0.6
             tail = -18 + layer * 3 + wave * 3 + abs(j - 1) * 2
             c.polygon(
@@ -167,34 +176,46 @@ def _projectile(c: _Canvas, phase: float, rng: random.Random):
         c.blob(layer * 0.85, 0, r, shade)
 
 
+def resolve_seed(seed: int | None) -> int:
+    """Choose one JSON-safe seed per animation, keeping explicit seeds unchanged."""
+    if seed is None:
+        return secrets.randbits(53)
+    if type(seed) is not int:
+        raise ValueError("seed must be an integer or None")
+    return seed
+
+
 def generate_vfx(
     effect: Effect,
     *,
     size: int = 48,
     frame_count: int = 6,
     palette: str | None = None,
-    seed: int = 0,
+    seed: int | None = None,
+    intensity: float = 1.0,
 ) -> list[Image.Image]:
-    """Draw a reproducible sequence. Projectiles cycle, other effects decay."""
+    """Draw a sequence with a fresh seed unless specified. Intensity controls mass and debris."""
     if effect not in _DEFAULTS:
         raise ValueError(f"Unknown effect {effect!r}. Choose from {', '.join(_DEFAULTS)}")
     if type(size) is not int or not 16 <= size <= 512:
         raise ValueError("size must be an integer from 16 to 512")
     if type(frame_count) is not int or not 3 <= frame_count <= 120:
         raise ValueError("frame_count must be an integer from 3 to 120")
+    seed = resolve_seed(seed)
+    if type(intensity) not in (int, float) or not math.isfinite(intensity) or intensity <= 0:
+        raise ValueError("intensity must be a finite positive number")
+    # Saturate gently to keep shapes readable and particle counts bounded.
+    strength = 0.4 + 1.2 * (intensity / (1 + intensity))
     colors = get_palette(_DEFAULTS[effect] if palette is None else palette)
-    draw = {
-        "explosion": _explosion,
-        "slash": _slash,
-        "hit_spark": _hit_spark,
-        "projectile": _projectile,
-        "fireball": _projectile,
-    }[effect]
+    bursts = {"explosion": _explosion, "slash": _slash, "hit_spark": _hit_spark}
     frames = []
     for i in range(frame_count):
         canvas = _Canvas(size, colors)
         # Reuse the same random choices so debris follows stable trajectories.
-        t = i / (frame_count if draw is _projectile else frame_count - 1)
-        draw(canvas, t, random.Random(seed))
+        rng = random.Random(seed)
+        if effect in bursts:
+            bursts[effect](canvas, i / (frame_count - 1), rng, strength)
+        else:
+            _projectile(canvas, i / frame_count, rng, strength, classic=seed == 0)
         frames.append(canvas.image)
     return frames

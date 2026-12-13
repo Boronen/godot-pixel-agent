@@ -17,16 +17,40 @@ def test_vfx_frames(effect, size, count):
     assert len({frame.tobytes() for frame in frames}) >= 3
 
 
-def test_reproducible_trajectories():
-    def sequence(seed):
-        return [image.tobytes() for image in generate_vfx("explosion", seed=seed)]
+@pytest.mark.parametrize("effect", ["explosion", "slash", "hit_spark", "projectile", "fireball"])
+def test_reproducible_trajectories(effect):
+    def sequence(seed, intensity=1.0):
+        return [image.tobytes() for image in generate_vfx(effect, seed=seed, intensity=intensity)]
 
     assert sequence(42) == sequence(42)
     assert sequence(42) != sequence(43)
+    assert sequence(0, 0.5) != sequence(0, 2.0)
+
+
+def test_fireball_seed_changes_flame_even_with_a_fixed_mote_pattern(monkeypatch):
+    monkeypatch.setattr("random.Random.choice", lambda self, options: options[0])
+    a = generate_vfx("fireball", seed=1)
+    b = generate_vfx("fireball", seed=2)
+    assert any(frame.tobytes() != other.tobytes() for frame, other in zip(a, b))
+
+
+def test_one_fresh_seed_per_sequence(monkeypatch):
+    seeds = iter([24, 31])
+    monkeypatch.setattr("godot_pixel_agent.vfx_generator.secrets.randbits", lambda _: next(seeds))
+    for seed in [24, 31]:
+        fresh = generate_vfx("explosion")
+        known = generate_vfx("explosion", seed=seed)
+        assert [f.tobytes() for f in fresh] == [f.tobytes() for f in known]
+
+
+@pytest.mark.parametrize("intensity", [float("inf"), float("nan"), -1, 0, True])
+def test_invalid_intensity(intensity):
+    with pytest.raises(ValueError, match="intensity"):
+        generate_vfx("slash", intensity=intensity)
 
 
 def test_explosion_expands_then_erodes_into_ring():
-    frames = generate_vfx("explosion")
+    frames = generate_vfx("explosion", seed=0)
     areas = [f.getchannel("A").histogram()[255] for f in frames]
     assert areas[0] < areas[1] < areas[2]
     assert areas[3] > areas[4] > areas[5] > 0
