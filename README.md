@@ -1,20 +1,50 @@
-# godot-pixel-agent
+# godot-pixel-agent [![CI](https://github.com/Boronen/godot-pixel-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/Boronen/godot-pixel-agent/actions/workflows/ci.yml)
 
-Draw transparent pixel sprites, generate animated effects, and export a horizontal PNG plus a Godot 4.3+ [SpriteFrames](https://docs.godotengine.org/en/4.3/classes/class_spriteframes.html) resource. Use the Python API directly or let Codex, Claude Code or Cursor call four local MCP tools. Rendering runs locally with Pillow and requires no API key.
+## Visual showcase
 
-![A four-pose knight walk, a six-frame explosion and a six-frame arc trail on a dark background](docs/examples.png)
+| Fire Explosion | Arcane Slash | Hit Sparks |
+| :---: | :---: | :---: |
+| ![Fireball erupting into a smoke ring](assets/showcase/fire_explosion.gif) | ![Violet and cyan arc trail](assets/showcase/arcane_slash.gif) | ![White and yellow impact burst](assets/showcase/hit_sparks.gif) |
+| **Plasma Fireball** | **Knight Walk Cycle** | **Quantized Retro Sprite** |
+| ![Blue plasma projectile](assets/showcase/plasma_fireball.gif) | ![Walking knight with a red plume](assets/showcase/knight_walk.gif) | ![Floating four-color crystal](assets/showcase/quantized_retro_sprite.gif) |
+
+Draw transparent sprites, generate effects, and export a PNG plus a Godot 4.3+ [SpriteFrames](https://docs.godotengine.org/en/4.3/classes/class_spriteframes.html) resource. Use Python or connect Codex, Claude Code or Cursor to five local MCP tools. No API key is required.
+
+The gallery uses 4× nearest-neighbor scaling. [View still frames](docs/examples.png) or regenerate all six GIFs with `uv run examples/generate_showcase.py`.
 
 ## Quick start
 
-Open [examples/demo/project.godot](examples/demo/project.godot) in Godot and press **F5**. The project includes the sheets and resources. A timer replays the two one-shots after they finish.
+Install [uv](https://docs.astral.sh/uv/) and use Python 3.11 or newer. From this checkout, replace `/games/my-game` with the directory containing your `project.godot`.
 
-To generate assets, install [uv](https://docs.astral.sh/uv/) and use Python 3.11 or newer. From this checkout, install in an isolated environment and start the MCP server in one line.
+```sh
+uvx --from . godot-pixel-agent init "/games/my-game"
+```
+
+`init` detects `.claude/` and `.codex/`, copies [SKILL.md](SKILL.md) into each detected client's `skills/godot-pixel-agent/` folder and prints the matching MCP configuration. Merge the snippet into the indicated file and restart the client. Existing configurations stay untouched. Use `--force` to replace a customized skill.
+
+If neither directory exists, the default is Codex. Override detection with `--agent claude`, `--agent codex` or `--agent both`. To install the CLI permanently, run `uv tool install .` and use `godot-pixel-agent init` from your game directory.
+
+To start the stdio server directly against the included demo, run
 
 ```sh
 uvx --from . godot-pixel-agent --project-root examples/demo
 ```
 
-The server waits for MCP messages on standard input. Press Ctrl+C to stop it. To install a persistent CLI, run `uv tool install .`. Both commands use the local checkout. A PyPI release is not required.
+It waits for MCP messages on standard input. Press Ctrl+C to stop it. These commands use the local checkout, so no PyPI release is required.
+
+## Live browser preview
+
+```sh
+uvx --from . godot-pixel-agent --preview examples/demo/pixel/explosion.png
+```
+
+Open the printed `preview.html` path in a browser. The file embeds its PNG, CSS and JavaScript and works offline. Inspect frames at 1×, 2×, 4× or 8×, toggle the pixel grid, change the background and adjust FPS. Click a thumbnail or scrub to pause. Space toggles playback and the arrow keys step between frames when focus is outside the controls.
+
+The player reads frame count and speed from the matching exported `.tres`. For another horizontal PNG, pass `--frames 6 --fps 20`. Preview playback repeats for inspection without changing Godot's loop flag. Choose `--output fx/slash.html` to keep multiple previews in the same folder. The default `preview.html` is replaced on each run.
+
+## Godot demo
+
+Open [examples/demo/project.godot](examples/demo/project.godot) in Godot and press **F5**. A timer replays the two one-shots after they finish.
 
 To regenerate the examples from the repository root, run these scripts.
 
@@ -60,7 +90,7 @@ Merge this server into the project's `.mcp.json` for Claude Code or `.cursor/mcp
 }
 ```
 
-Restart the client and check that all four tools appear. Give the agent [SKILL.md](SKILL.md) for grid, timing and Godot integration guidance. For a Codex project skill, copy that file into `.agents/skills/godot-pixel-agent/SKILL.md` in the game repository.
+Restart the client and check that all five tools appear. The [agent guide](SKILL.md) covers grid discipline, timing and Godot integration.
 
 Try asking the agent to do either of the following.
 
@@ -77,7 +107,10 @@ All file arguments are project-relative or `res://` paths. The project root defa
 | `create_pixel_sprite` | `grid`, `output` ending in `.png` | `image` URI |
 | `quantize_image_to_palette` | `input_path`, `output` ending in `.png` | `image` URI |
 | `build_spritesheet_and_tres` | ordered `frame_paths`, extensionless `output` | `sheet` and `resource` URIs, defaults to 10 FPS and looping |
-| `generate_pixel_vfx` | `effect`, extensionless `output` | `sheet` and `resource` URIs, defaults to 20 FPS and one-shot |
+| `generate_pixel_vfx` | `effect`, extensionless `output` | `sheet` and `resource` URIs plus the selected `seed`, defaults to 20 FPS and one-shot |
+| `preview_animation` | `sheet` PNG, `frame_count` if no companion resource exists | `preview` URI for an offline player, optional `fps` and `output` |
+
+Pass `preview: true` to either sheet-producing tool to generate a sibling `preview.html` in the same call. The Python exporter accepts `preview=True`.
 
 Sprite grids accept character rows or integer rows. Palette indices start at zero. Use `.` or a space for transparency in strings and `-1` in integer grids. Symbols `0–9` and `A–V` address indices 0–31. Supply a `legend` to override symbols and an integer `scale` for nearest-neighbor enlargement.
 
@@ -93,7 +126,9 @@ Example arguments for `generate_pixel_vfx`
   "frame_count": 6,
   "fps": 20,
   "loop": false,
-  "seed": 7
+  "seed": 7,
+  "intensity": 1.4,
+  "preview": true
 }
 ```
 
@@ -124,12 +159,14 @@ For a complete walk cycle, see [knight_walk.py](examples/knight_walk.py). Use `s
 from godot_pixel_agent.godot_exporter import export_animation
 from godot_pixel_agent.vfx_generator import generate_vfx
 
-frames = generate_vfx("hit_spark", frame_count=6, size=48, seed=7)
+frames = generate_vfx("hit_spark", frame_count=6, size=48, seed=7, intensity=1.4)
 paths = export_animation(
-    frames, "examples/demo", "pixel/impact", animation="impact", fps=20, loop=False
+    frames, "examples/demo", "pixel/impact", animation="impact", fps=20, loop=False, preview=True
 )
 print(paths["resource"])  # res://pixel/impact.tres
 ```
+
+Omitting `seed` selects a new variation for the entire sequence. Reuse an integer seed with the same settings for consistent motion. Use `seed=0` for the v0.1.0 defaults. Positive `intensity` controls particle density and the size of painted clusters or trails. Try 0.5 for a lighter effect, 1.0 for the default and 2.0 for a stronger effect.
 
 ### Palettes
 

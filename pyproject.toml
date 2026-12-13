@@ -1,10 +1,10 @@
 [build-system]
-requires = ["uv_build>=0.9,<0.12"]
-build-backend = "uv_build"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "godot-pixel-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Draw pixel sprites and effects and export Godot 4 SpriteFrames from Python or MCP."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,10 +24,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 
-[tool.uv.build-backend]
-source-include = [
-    "SKILL.md", "examples/*.py", "examples/demo/project.godot",
-    "examples/demo/*.tscn", "examples/demo/*.gd",
-    "examples/demo/pixel/*.png", "examples/demo/pixel/*.tres",
-    "tests/*.py", "tests/*.gd", "docs/*.png",
-]
+[tool.hatch.build.targets.wheel]
+packages = ["src/godot_pixel_agent"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"SKILL.md" = "godot_pixel_agent/SKILL.md"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/examples", "/assets", "/docs", "/SKILL.md", "/uv.lock"]

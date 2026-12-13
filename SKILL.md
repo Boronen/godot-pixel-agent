@@ -12,7 +12,8 @@ Locate the project's `project.godot` and inspect a neighboring sprite, node and 
 - **New sprite** — Call `create_pixel_sprite` per frame. Save PNG paths in playback order.
 - **Existing image** — Call `quantize_image_to_palette` with `input_path`, a new PNG `output` and `palette`. The nearest RGB color wins. Alpha below `alpha_threshold` (default 128) becomes transparent. Quantization preserves dimensions. Redraw messy silhouettes at native resolution if needed.
 - **Animation from files** — Call `build_spritesheet_and_tres` with `frame_paths`, an extensionless `output`, `animation`, `fps` and `loop`. All frames must share dimensions. This creates one animation per resource.
-- **Procedural VFX** — Call `generate_pixel_vfx` once. It already writes the sheet and resource. Pass an extensionless `output`. Keep the seed fixed when comparing palettes.
+- **Procedural VFX** — Call `generate_pixel_vfx` once with an extensionless `output`. It writes the sheet and resource. Omit `seed` to explore a variation, then reuse the returned integer when comparing palettes or adjusting `intensity`. Try 0.5 for lighter trails and 2.0 for denser effects. Use seed 0 for v0.1.0 defaults.
+- **Inspect motion** — Pass `preview=true` to either sheet-producing tool or call `preview_animation` with the `sheet` URI. Supply `frame_count` for a bare horizontal PNG. Set a distinct HTML `output` when comparing several variations in one directory. The default `preview.html` is overwritten. The browser repeats the sequence regardless of Godot's loop flag.
 - **Custom motion** — If the effect needs hand edits or unusual timing, use Python. Generate PIL frames with `godot_pixel_agent.vfx_generator.generate_vfx` or `godot_pixel_agent.sprite_builder.render_sprite`. Edit selected frames on the same grid, then call `godot_pixel_agent.godot_exporter.export_animation(frames, project_root, output, animation=..., fps=..., loop=...)`.
 
 ## Draw a readable character

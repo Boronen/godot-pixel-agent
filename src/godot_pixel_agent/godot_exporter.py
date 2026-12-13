@@ -6,6 +6,7 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image
 
+from .previewer import preview_animation
 from .sprite_builder import stitch_frames
 
 
@@ -86,6 +87,7 @@ def export_animation(
     animation: str = "default",
     fps: float = 10,
     loop: bool = True,
+    preview: bool = False,
 ) -> dict[str, str]:
     """Save a PNG and .tres at an extensionless project path. Return both res:// URIs."""
     root = Path(project_root).resolve()
@@ -103,4 +105,9 @@ def export_animation(
     sheet_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(sheet_path, format="PNG")
     resource_path.write_text(text, encoding="utf-8", newline="\n")
-    return {"sheet": f"res://{texture}", "resource": f"res://{resource}"}
+    result = {"sheet": f"res://{texture}", "resource": f"res://{resource}"}
+    if preview:
+        page = base.with_name("preview.html").as_posix()
+        preview_animation(sheet_path, len(frames), fps, project_path(root, page))
+        result["preview"] = f"res://{page}"
+    return result

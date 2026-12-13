@@ -22,6 +22,7 @@ def test_stdio_roundtrip(tmp_path):
                 "generate_pixel_vfx",
                 "build_spritesheet_and_tres",
                 "quantize_image_to_palette",
+                "preview_animation",
             }
             first = await client.call_tool(
                 "create_pixel_sprite",
@@ -51,12 +52,31 @@ def test_stdio_roundtrip(tmp_path):
             with Image.open(tmp_path / "green.png") as image:
                 assert image.getpixel((3, 0)) == (155, 188, 15, 255)
             vfx = await client.call_tool(
-                "generate_pixel_vfx", {"effect": "explosion", "output": "fx/pop"}
+                "generate_pixel_vfx",
+                {"effect": "explosion", "output": "fx/pop", "preview": True, "intensity": 1.5},
             )
             assert vfx.data["resource"] == "res://fx/pop.tres"
             text = (tmp_path / "fx/pop.tres").read_text()
             assert '"speed": 20.0' in text and '"loop": false' in text
             assert '"name": &"explosion"' in text
+            assert vfx.data["preview"] == "res://fx/preview.html"
+            assert (tmp_path / "fx/preview.html").is_file()
+            again = await client.call_tool(
+                "generate_pixel_vfx",
+                {
+                    "effect": "explosion",
+                    "output": "fx/same",
+                    "seed": vfx.data["seed"],
+                    "intensity": 1.5,
+                },
+            )
+            assert again.data["seed"] == vfx.data["seed"]
+            assert (tmp_path / "fx/pop.png").read_bytes() == (tmp_path / "fx/same.png").read_bytes()
+            page = await client.call_tool("preview_animation", {"sheet": packed.data["sheet"]})
+            assert page.data == {"preview": "res://art/preview.html"}
+            assert "data:image/png;base64," in (tmp_path / "art/preview.html").read_text(
+                encoding="utf-8"
+            )
 
     asyncio.run(run())
 
